@@ -15,7 +15,7 @@ os.environ["DIARY_DATABASE_URL"] = f"sqlite:///{TEST_DB.as_posix()}"
 os.environ["ADMIN_PASSWORD"] = "TestOnly-Admin-Password-2026!"
 
 from app import app, db, initialize_database  # noqa: E402
-from models import Classroom, Lesson, Student, Teacher  # noqa: E402
+from models import Classroom, Grade, Lesson, Student, Teacher  # noqa: E402
 from werkzeug.security import generate_password_hash  # noqa: E402
 
 
@@ -168,6 +168,170 @@ class DiaryWorkflowTests(unittest.TestCase):
         self.assertEqual(response.headers["Location"], "/admin")
         with self.client.session_transaction() as session:
             self.assertEqual(session.get("account_role"), "admin")
+
+    def test_student_registration_requires_matching_roster_details_and_portal_renders(self):
+        with app.app_context():
+            student = Student(
+                full_name="Тестовый Ученик Дневника",
+                birth_date="2009-03-12",
+                phone="Тестовые данные",
+                parent_info="Тестовые данные",
+                class_id=self.class_id,
+            )
+            db.session.add(student)
+            db.session.flush()
+            lesson = Lesson(
+                date="2099-04-10",
+                lesson_number=1,
+                subject="Математика",
+                topic="Тестовая тема ученика",
+                homework="Решить тестовые задачи",
+                class_id=self.class_id,
+            )
+            db.session.add(lesson)
+            db.session.flush()
+            db.session.add(
+                Grade(
+                    student_id=student.id,
+                    lesson_id=lesson.id,
+                    value="4",
+                    comment="Тестовый комментарий",
+                )
+            )
+            student_id = student.id
+            db.session.commit()
+
+        token = self._token("/register")
+        registration = {
+            "csrf_token": token,
+            "full_name": "Тестовый Ученик Дневника",
+            "role": "student",
+            "class_id": str(self.class_id),
+            "birth_date": "2009-03-12",
+            "username": "student_diary_test",
+            "password": "Student-Test-Password-2026!",
+        }
+        mismatch = dict(registration, birth_date="2009-03-13")
+        rejected = self.client.post("/register", data=mismatch)
+        self.assertEqual(rejected.status_code, 302)
+        with app.app_context():
+            self.assertIsNone(Teacher.query.filter_by(username="student_diary_test").first())
+
+        accepted = self.client.post("/register", data=registration)
+        self.assertEqual(accepted.status_code, 302)
+        self.assertIn("/login", accepted.headers["Location"])
+
+        login = self.client.post(
+            "/login",
+            data={
+                "username": "student_diary_test",
+                "password": "Student-Test-Password-2026!",
+            },
+        )
+        self.assertEqual(login.status_code, 302)
+        self.assertEqual(login.headers["Location"], "/student")
+        portal = self.client.get("/student")
+        self.assertEqual(portal.status_code, 200)
+        for content in (
+            "ЛИЧНЫЙ КАБИНЕТ УЧЕНИКА",
+            "Средний балл",
+            "Домашние задания",
+            "Решить тестовые задачи",
+            "Последние уроки",
+            "Тестовая тема ученика",
+            "Тестовый комментарий",
+        ):
+            self.assertIn(content.encode(), portal.data)
+        self.assertIn(b"4.0", portal.data)
+
+    def test_teacher_and_admin_sections_render(self):
+        with app.app_context():
+            first_student_id = Student.query.filter_by(class_id=self.class_id).first().id
+            admin_id = Teacher.query.filter_by(username="admin").one().id
+
+        self._login_homeroom()
+        for path in (
+            "/",
+            "/attendance",
+            "/add_student",
+            "/add_lesson",
+            f"/student/{first_student_id}",
+            f"/student/{first_student_id}/edit",
+        ):
+            with self.subTest(path=path):
+                response = self.client.get(path)
+                self.assertEqual(response.status_code, 200, response.get_data(as_text=True)[:500])
+
+        self.client.get("/logout")
+        with app.app_context():
+            subject_teacher = Teacher(
+                username="test_math_teacher",
+                password=generate_password_hash("Subject-Test-Password-2026!"),
+                full_name="Тестовый учитель математики",
+                subject="Математика",
+                role="subject",
+            )
+            db.session.add(subject_teacher)
+            db.session.commit()
+            graded_student = Student.query.filter_by(class_id=self.class_id).first()
+            math_lesson = Lesson.query.filter_by(
+                class_id=self.class_id,
+                subject="Математика",
+            ).first()
+            grade_target = (graded_student.id, math_lesson.id)
+
+        subject_login = self.client.post(
+            "/login",
+            data={
+                "username": "test_math_teacher",
+                "password": "Subject-Test-Password-2026!",
+            },
+        )
+        self.assertEqual(subject_login.status_code, 302)
+        journal = self.client.get("/")
+        self.assertEqual(journal.status_code, 200)
+        self.assertIn("Оценка и комментарий".encode(), journal.data)
+        with self.client.session_transaction() as session:
+            grade_token = session.get("edit_token")
+        saved_grade = self.client.post(
+            "/save_grade_and_comment",
+            data={
+                "csrf_token": grade_token,
+                "student_id": str(grade_target[0]),
+                "lesson_id": str(grade_target[1]),
+                "grade": "5",
+                "comment": "Тестовая оценка",
+            },
+        )
+        self.assertEqual(saved_grade.status_code, 302)
+        with app.app_context():
+            stored_grade = Grade.query.filter_by(
+                student_id=grade_target[0],
+                lesson_id=grade_target[1],
+            ).one()
+            self.assertEqual(stored_grade.value, "5")
+            self.assertEqual(stored_grade.comment, "Тестовая оценка")
+        self.assertEqual(self.client.get("/attendance").status_code, 200)
+        self.client.get("/logout")
+
+        admin_login = self.client.post(
+            "/login",
+            data={
+                "username": "admin",
+                "password": "TestOnly-Admin-Password-2026!",
+            },
+        )
+        self.assertEqual(admin_login.status_code, 302)
+        for path in (
+            "/admin",
+            f"/admin/teacher/{admin_id}/edit",
+            "/admin/class/add",
+            f"/admin/class/{self.class_id}/edit",
+        ):
+            with self.subTest(path=path):
+                response = self.client.get(path)
+                self.assertEqual(response.status_code, 200, response.get_data(as_text=True)[:500])
+                self.assertIn(b"text/html", response.content_type.encode())
 
     def test_unauthenticated_user_is_redirected_to_login(self):
         response = self.client.get("/add_student")
