@@ -1,0 +1,15 @@
+# Runtime databases and application secrets
+*.db
+*.sqlite
+*.sqlite3
+secret_key.txt
+instance/
+
+# Python bytecode and test/tool caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
