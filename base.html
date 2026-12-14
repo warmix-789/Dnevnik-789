@@ -1,0 +1,1153 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <script>
+        (() => {
+            try {
+                const savedTheme = localStorage.getItem("diary-theme");
+                const systemTheme = window.matchMedia("(prefers-color-scheme: dark)").matches
+                    ? "dark"
+                    : "light";
+                document.documentElement.dataset.theme =
+                    savedTheme === "dark" || savedTheme === "light"
+                        ? savedTheme
+                        : systemTheme;
+            } catch (error) {
+                document.documentElement.dataset.theme = "light";
+            }
+        })();
+    </script>
+
+    <title>Дневничок — электронный журнал</title>
+
+    <link
+        href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
+        rel="stylesheet"
+    >
+
+    <style>
+        :root {
+            color-scheme: light;
+            --page-bg: #f5f5f7;
+            --text-main: #1d1d1f;
+            --text-secondary: #6e6e73;
+            --line: #e8e8ed;
+            --surface: #fff;
+            --surface-muted: #fafafd;
+            --input-bg: #fbfbfd;
+            --nav-bg: rgba(255, 255, 255, 0.82);
+            --surface-border: rgba(0, 0, 0, 0.035);
+            --blue: #0071e3;
+            --blue-hover: #0062c4;
+            --blue-soft: #eaf3ff;
+            --shadow: 0 12px 40px rgba(29, 29, 31, 0.06);
+            --page-glow: rgba(0, 113, 227, 0.07);
+        }
+
+        html[data-theme="dark"] {
+            color-scheme: dark;
+            --page-bg: #101827;
+            --text-main: #e8edf5;
+            --text-secondary: #a5b1c2;
+            --line: #2b384d;
+            --surface: #182235;
+            --surface-muted: #202c40;
+            --input-bg: #111b2b;
+            --nav-bg: rgba(16, 24, 39, 0.9);
+            --surface-border: rgba(255, 255, 255, 0.07);
+            --blue: #70b7ff;
+            --blue-hover: #4da4ff;
+            --blue-soft: #1a3554;
+            --shadow: 0 12px 40px rgba(0, 0, 0, 0.24);
+            --page-glow: rgba(54, 117, 190, 0.12);
+        }
+
+        * {
+            -webkit-font-smoothing: antialiased;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+
+            font-family:
+                -apple-system,
+                BlinkMacSystemFont,
+                "Segoe UI",
+                Roboto,
+                Arial,
+                sans-serif;
+
+            color: var(--text-main);
+            background:
+                radial-gradient(
+                    ellipse at 10% 0%,
+                    var(--page-glow),
+                    transparent 45%
+                ),
+                var(--page-bg);
+        }
+
+        a {
+            color: var(--blue);
+        }
+
+        h1, h2, h3, h4, h5, h6 {
+            color: var(--text-main);
+            font-weight: 650;
+            letter-spacing: -0.035em;
+        }
+
+        .text-muted {
+            color: var(--text-secondary) !important;
+        }
+
+        .text-primary {
+            color: var(--blue) !important;
+        }
+
+        /* Шапка */
+        .diary-navbar {
+            position: sticky;
+            top: 0;
+            z-index: 1020;
+
+            background: var(--nav-bg);
+            backdrop-filter: blur(24px) saturate(170%);
+            -webkit-backdrop-filter: blur(24px) saturate(170%);
+
+            border-bottom: 1px solid var(--line);
+        }
+
+        .nav-inner {
+            min-height: 78px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 20px;
+        }
+
+        .diary-brand {
+            display: inline-flex;
+            align-items: center;
+            gap: 12px;
+
+            color: var(--text-main);
+            font-size: 23px;
+            font-weight: 700;
+            letter-spacing: -0.8px;
+            text-decoration: none;
+        }
+
+        .diary-brand:hover {
+            color: var(--blue);
+        }
+
+        .diary-logo {
+            width: 42px;
+            height: 42px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+
+            color: white;
+            background: linear-gradient(145deg, #58afff, #0071e3);
+            border-radius: 13px;
+            box-shadow: 0 5px 14px rgba(0, 113, 227, 0.2);
+        }
+
+        .nav-actions {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .nav-pill {
+            padding: 9px 15px;
+            border-radius: 999px;
+            color: var(--text-secondary);
+            font-size: 14px;
+            font-weight: 500;
+            text-decoration: none;
+            transition: background 0.18s, color 0.18s;
+        }
+
+        .nav-pill:hover,
+        .nav-pill.active {
+            background: var(--blue-soft);
+            color: var(--blue);
+        }
+
+        .theme-toggle {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 7px;
+            min-height: 40px;
+            padding: 8px 12px;
+            border: 1px solid var(--line);
+            border-radius: 999px;
+            background: var(--surface);
+            color: var(--text-main);
+            font: inherit;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background-color 0.18s, border-color 0.18s;
+        }
+
+        .theme-toggle:hover {
+            background: var(--surface-muted);
+            border-color: var(--blue);
+        }
+
+        .theme-toggle-icon {
+            font-size: 16px;
+            line-height: 1;
+        }
+
+        /* Основная область */
+        .page-content {
+            flex: 1;
+            padding-top: 38px;
+            padding-bottom: 55px;
+        }
+
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--surface-border) !important;
+            border-radius: 24px !important;
+            box-shadow: var(--shadow) !important;
+        }
+
+        .card-header {
+            background: var(--surface) !important;
+            color: var(--text-main);
+            padding: 20px 24px;
+            border-bottom: 1px solid var(--line) !important;
+            border-radius: 24px 24px 0 0 !important;
+        }
+
+        /* Кнопки */
+        .btn {
+            padding: 10px 20px;
+            border-radius: 999px !important;
+            font-size: 14px;
+            font-weight: 600;
+            transition: background-color 0.18s, box-shadow 0.18s, transform 0.18s;
+        }
+
+        .btn:active {
+            transform: scale(0.98);
+        }
+
+        .btn-primary {
+            background: var(--blue) !important;
+            border-color: var(--blue) !important;
+            color: #fff !important;
+        }
+
+        .btn-primary:hover {
+            background: var(--blue-hover) !important;
+            box-shadow: 0 5px 16px rgba(0, 113, 227, 0.18);
+        }
+
+        .btn-success {
+            background: #217a42 !important;
+            border-color: #217a42 !important;
+            color: white !important;
+        }
+
+        .btn-secondary {
+            background: var(--surface-muted) !important;
+            border-color: var(--line) !important;
+            color: var(--text-main) !important;
+        }
+
+        .btn-outline-danger {
+            background: transparent;
+            border-color: #f0cccc;
+            color: #b42318;
+        }
+
+        .btn-outline-danger:hover {
+            background: #fff0ee;
+            border-color: #e8aaa4;
+            color: #a32016;
+        }
+
+        .btn-sm {
+            padding: 7px 15px;
+            font-size: 13px;
+        }
+
+        /* Поля форм */
+        label,
+        .form-label {
+            margin-bottom: 7px;
+            font-size: 14px;
+            font-weight: 500;
+            color: var(--text-secondary);
+        }
+
+        .form-control,
+        .form-select {
+            padding: 12px 15px;
+            background-color: var(--input-bg);
+            color: var(--text-main);
+            border: 1px solid var(--line);
+            border-radius: 13px;
+            font-size: 15px;
+        }
+
+        .form-control:focus,
+        .form-select:focus {
+            background-color: var(--surface);
+            color: var(--text-main);
+            border-color: var(--blue);
+            box-shadow: 0 0 0 4px rgba(0, 113, 227, 0.12);
+        }
+
+        /* Таблицы */
+        .table {
+            --bs-table-bg: transparent;
+            --bs-table-hover-bg: var(--blue-soft);
+            --bs-table-border-color: var(--line);
+
+            margin-bottom: 0;
+            color: var(--text-main);
+            font-size: 14px;
+        }
+
+        .table thead th {
+            padding: 16px 12px;
+            background-color: var(--surface-muted);
+            color: var(--text-secondary);
+            font-size: 12px;
+            font-weight: 600;
+            vertical-align: middle;
+        }
+
+        .table tbody td {
+            padding: 13px 12px;
+            vertical-align: middle;
+        }
+
+        .table-responsive {
+            border-radius: 20px;
+        }
+
+        .badge {
+            padding: 6px 9px;
+            border-radius: 8px;
+            font-weight: 500;
+        }
+
+        /* Цветные оценки */
+        .grade-btn {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+
+            width: 38px;
+            height: 38px;
+            padding: 0;
+            border: none;
+            border-radius: 12px !important;
+
+            font-size: 15px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: transform 0.16s, box-shadow 0.16s;
+        }
+
+        .grade-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 12px rgba(0, 0, 0, 0.12);
+        }
+
+        .grade-2 {
+            background: #dc3545 !important;
+            color: white !important;
+        }
+
+        .grade-3 {
+            background: #ff9500 !important;
+            color: #452600 !important;
+        }
+
+        .grade-4 {
+            background: #ffcc00 !important;
+            color: #463800 !important;
+        }
+
+        .grade-5 {
+            background: #248a3d !important;
+            color: white !important;
+        }
+
+        .grade-Н,
+        .grade-н {
+            background: #0071e3 !important;
+            color: white !important;
+        }
+
+        .grade-empty {
+            background: var(--surface-muted);
+            color: var(--text-secondary);
+        }
+
+        .has-comment::after {
+            content: "";
+            position: absolute;
+            top: -2px;
+            right: -2px;
+
+            width: 10px;
+            height: 10px;
+            border: 2px solid white;
+            border-radius: 50%;
+            background: #d92d20;
+        }
+
+        /* Модалка оценки */
+        .modal-content {
+            border: none !important;
+            border-radius: 24px !important;
+            box-shadow: 0 25px 80px rgba(0, 0, 0, 0.18);
+            overflow: hidden;
+        }
+
+        .modal-header,
+        .modal-footer {
+            padding: 18px 24px;
+            background: var(--surface-muted) !important;
+            color: var(--text-main);
+            border-color: var(--line);
+        }
+
+        /* Меню правой кнопки мыши */
+        #contextMenu {
+            display: none;
+            position: absolute;
+            z-index: 10000;
+
+            min-width: 240px;
+            max-width: calc(100vw - 20px);
+            padding: 7px;
+
+            background: var(--surface);
+            color: var(--text-main);
+            backdrop-filter: blur(24px);
+            -webkit-backdrop-filter: blur(24px);
+
+            border: 1px solid rgba(0, 0, 0, 0.08);
+            border-radius: 16px;
+            box-shadow: 0 12px 45px rgba(0, 0, 0, 0.17);
+        }
+
+        .context-item {
+            display: flex;
+            align-items: center;
+            width: 100%;
+            gap: 9px;
+
+            padding: 10px 12px;
+            background: transparent;
+            border: none;
+            border-radius: 9px;
+
+            color: var(--text-main);
+            text-align: left;
+            font-size: 13px;
+            font-weight: 500;
+            cursor: pointer;
+        }
+
+        button.context-item:hover {
+            background: var(--blue-soft);
+            color: var(--blue);
+        }
+
+        #ctxHeader {
+            color: var(--text-secondary);
+            font-size: 11px;
+            cursor: default;
+        }
+
+        .context-divider {
+            height: 1px;
+            margin: 5px 6px;
+            background: var(--line);
+        }
+
+        .alert {
+            border: none;
+            border-radius: 16px;
+            font-size: 14px;
+        }
+
+        .alert-info {
+            background: var(--blue-soft);
+            color: #174f89;
+        }
+
+        .list-group-item {
+            padding: 16px 4px;
+            background: transparent;
+            color: var(--text-main);
+            border: none;
+            border-bottom: 1px solid var(--line);
+        }
+
+        .list-group-item:last-child {
+            border-bottom: none;
+        }
+
+        .diary-footer {
+            padding: 22px 16px;
+            border-top: 1px solid var(--line);
+            color: var(--text-secondary);
+            text-align: center;
+            font-size: 12px;
+        }
+
+        .schedule-mobile,
+        .performance-mobile {
+            display: none;
+        }
+
+        .student-performance-card {
+            padding: 14px;
+            border: 1px solid var(--line);
+            border-radius: 16px;
+            background: var(--surface);
+        }
+
+        .student-performance-card + .student-performance-card {
+            margin-top: 10px;
+        }
+
+        .student-performance-heading {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 12px;
+        }
+
+        .student-performance-name {
+            min-width: 0;
+            color: var(--text-main);
+            font-size: 15px;
+            font-weight: 650;
+            line-height: 1.35;
+            overflow-wrap: anywhere;
+        }
+
+        .student-overall {
+            display: grid;
+            flex: 0 0 auto;
+            justify-items: center;
+            gap: 2px;
+            padding: 7px 11px;
+            border-radius: 12px;
+            background: var(--blue-soft);
+            color: var(--blue);
+            font-size: 11px;
+        }
+
+        .student-overall strong {
+            font-size: 17px;
+        }
+
+        .subject-average-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 7px;
+        }
+
+        .subject-average {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            min-width: 0;
+            padding: 8px 10px;
+            border-radius: 10px;
+            background: var(--surface-muted);
+            color: var(--text-secondary);
+            font-size: 12px;
+        }
+
+        .subject-average span {
+            min-width: 0;
+            overflow-wrap: anywhere;
+        }
+
+        .subject-average strong {
+            flex: 0 0 auto;
+            color: var(--text-main);
+            font-size: 13px;
+        }
+
+        .schedule-day + .schedule-day {
+            margin-top: 18px;
+        }
+
+        .schedule-date {
+            margin: 0 0 10px;
+            color: var(--blue);
+            font-size: 15px;
+            font-weight: 700;
+        }
+
+        .schedule-lesson {
+            padding: 14px;
+            border: 1px solid var(--line);
+            border-radius: 16px;
+            background: var(--surface);
+        }
+
+        .schedule-lesson + .schedule-lesson {
+            margin-top: 10px;
+        }
+
+        .schedule-lesson-meta {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+
+        .schedule-number {
+            color: var(--text-secondary);
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .schedule-subject {
+            padding: 5px 10px;
+            border-radius: 999px;
+            background: var(--blue-soft);
+            color: var(--blue);
+            font-size: 12px;
+            font-weight: 650;
+        }
+
+        .schedule-topic {
+            margin: 0 0 10px;
+            color: var(--text-main);
+            font-size: 16px;
+            font-weight: 650;
+            line-height: 1.35;
+            overflow-wrap: anywhere;
+        }
+
+        .schedule-homework {
+            padding: 10px 12px;
+            border-radius: 12px;
+            background: var(--surface-muted);
+            color: var(--text-main);
+            font-size: 14px;
+            line-height: 1.45;
+            overflow-wrap: anywhere;
+            white-space: pre-wrap;
+        }
+
+        .schedule-homework-label {
+            margin-bottom: 4px;
+            color: var(--text-secondary);
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+        }
+
+        .schedule-mobile-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 12px;
+        }
+
+        .schedule-mobile-actions form {
+            margin: 0;
+        }
+
+        /* Адаптация для телефонов и небольших планшетов */
+        @media screen and (max-width: 767.98px) {
+            .schedule-table,
+            .performance-table {
+                display: none;
+            }
+
+            .schedule-mobile,
+            .performance-mobile {
+                display: block;
+            }
+
+            .schedule-day {
+                padding-top: 4px;
+            }
+
+            .schedule-lesson {
+                padding: 12px;
+                border-radius: 14px;
+            }
+
+            .nav-inner {
+                min-height: auto;
+                flex-direction: column;
+                align-items: stretch;
+                gap: 8px;
+                padding-top: 10px;
+                padding-bottom: 10px;
+            }
+
+            .diary-brand {
+                gap: 9px;
+                font-size: 21px;
+            }
+
+            .diary-logo {
+                width: 38px;
+                height: 38px;
+            }
+
+            .nav-actions {
+                width: 100%;
+                justify-content: flex-start;
+                gap: 6px;
+            }
+
+            .nav-pill {
+                padding: 8px 10px;
+            }
+
+            .nav-actions .nav-pill {
+                max-width: 48vw;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
+            .page-content {
+                padding-top: 24px;
+                padding-bottom: 36px;
+            }
+
+            .card {
+                border-radius: 18px !important;
+            }
+
+            .card-header {
+                padding: 16px;
+                border-radius: 18px 18px 0 0 !important;
+            }
+
+            .card.p-4,
+            .card.p-4.p-md-5 {
+                padding: 1rem !important;
+            }
+
+            .table-responsive {
+                max-width: 100%;
+                overflow-x: auto;
+                -webkit-overflow-scrolling: touch;
+                border-radius: 14px;
+            }
+
+            .table {
+                font-size: 13px;
+            }
+
+            .table thead th {
+                padding: 10px 8px;
+            }
+
+            .table tbody td {
+                padding: 9px 8px;
+            }
+
+            .grade-btn {
+                width: 34px;
+                height: 34px;
+                border-radius: 10px !important;
+            }
+
+            .form-control,
+            .form-select {
+                min-height: 44px;
+                font-size: 16px;
+            }
+
+            .btn {
+                min-height: 44px;
+            }
+
+            .btn-sm {
+                min-height: 38px;
+            }
+
+            .page-content form.d-flex > .btn,
+            .page-content form.d-flex > a.btn {
+                flex: 1 1 auto;
+            }
+
+            .modal-dialog {
+                margin: 0.5rem;
+            }
+
+            pre,
+            code {
+                max-width: 100%;
+                overflow-x: auto;
+            }
+        }
+
+        @media screen and (max-width: 420px) {
+            .diary-brand {
+                font-size: 19px;
+            }
+
+            .nav-actions {
+                gap: 4px;
+            }
+
+            .nav-actions .nav-pill {
+                padding: 7px 8px;
+                font-size: 12px;
+            }
+
+            .nav-actions .btn {
+                padding-right: 12px;
+                padding-left: 12px;
+            }
+
+            .card-header {
+                padding: 14px;
+            }
+        }
+
+        html[data-theme="dark"] .card,
+        html[data-theme="dark"] .modal-content,
+        html[data-theme="dark"] .schedule-lesson,
+        html[data-theme="dark"] .student-performance-card {
+            background-color: var(--surface) !important;
+            color: var(--text-main);
+        }
+
+        html[data-theme="dark"] .card-header,
+        html[data-theme="dark"] .modal-header,
+        html[data-theme="dark"] .modal-footer {
+            background-color: var(--surface-muted) !important;
+            color: var(--text-main);
+            border-color: var(--line) !important;
+        }
+
+        html[data-theme="dark"] .table {
+            --bs-table-color: var(--text-main);
+            --bs-table-bg: transparent;
+            --bs-table-border-color: var(--line);
+            --bs-table-hover-color: var(--text-main);
+            --bs-table-hover-bg: #26364d;
+            color: var(--text-main);
+        }
+
+        html[data-theme="dark"] .table thead th {
+            background-color: var(--surface-muted);
+            color: var(--text-secondary);
+        }
+
+        html[data-theme="dark"] .table tbody td {
+            color: var(--text-main);
+        }
+
+        html[data-theme="dark"] .form-control,
+        html[data-theme="dark"] .form-select {
+            background-color: var(--input-bg);
+            color: var(--text-main);
+            border-color: var(--line);
+        }
+
+        html[data-theme="dark"] .form-control::placeholder {
+            color: #8794a8;
+        }
+
+        html[data-theme="dark"] option {
+            background-color: var(--surface);
+            color: var(--text-main);
+        }
+
+        html[data-theme="dark"] .btn-primary {
+            background-color: #176fc0 !important;
+            border-color: #176fc0 !important;
+            color: #fff !important;
+        }
+
+        html[data-theme="dark"] .btn-primary:hover {
+            background-color: #105b9f !important;
+            border-color: #105b9f !important;
+        }
+
+        html[data-theme="dark"] .btn-secondary,
+        html[data-theme="dark"] .btn-light {
+            background-color: var(--surface-muted) !important;
+            border-color: var(--line) !important;
+            color: var(--text-main) !important;
+        }
+
+        html[data-theme="dark"] .btn-outline-danger {
+            border-color: #7d3b48;
+            color: #ff9eaa;
+        }
+
+        html[data-theme="dark"] .btn-outline-danger:hover {
+            background-color: #472630;
+            border-color: #a64f60;
+            color: #ffd4d9;
+        }
+
+        html[data-theme="dark"] .alert-info {
+            background-color: #17304b;
+            color: #b9dcff;
+        }
+
+        html[data-theme="dark"] .alert-warning {
+            background-color: #453819;
+            color: #ffe5a1;
+        }
+
+        html[data-theme="dark"] .alert-danger {
+            background-color: #472632;
+            color: #ffd1d8;
+        }
+
+        html[data-theme="dark"] .bg-warning-subtle {
+            background-color: #463a1e !important;
+            color: #ffe5a1 !important;
+        }
+
+        html[data-theme="dark"] .text-bg-light,
+        html[data-theme="dark"] .bg-light {
+            background-color: #29364a !important;
+            color: var(--text-main) !important;
+        }
+
+        html[data-theme="dark"] .text-dark,
+        html[data-theme="dark"] .text-body {
+            color: var(--text-main) !important;
+        }
+
+        html[data-theme="dark"] .list-group-item {
+            color: var(--text-main);
+            border-color: var(--line);
+        }
+
+        html[data-theme="dark"] .modal-content .btn-close {
+            filter: invert(1) grayscale(100%);
+        }
+
+        html[data-theme="dark"] .context-item {
+            color: var(--text-main);
+        }
+
+        html[data-theme="dark"] .context-item:hover {
+            background: var(--blue-soft);
+            color: var(--blue);
+        }
+
+        /* =========================================================
+           ⚡ СТИЛИ ДЛЯ ИДЕАЛЬНОЙ ПЕЧАТИ И СОХРАНЕНИЯ В PDF ⚡
+           ========================================================= */
+        @media print {
+            /* Формат A4 Альбомная ориентация */
+            @page {
+                size: A4 landscape;
+                margin: 8mm;
+            }
+
+            /* Принудительно сохраняем фоновые цвета оценок */
+            *, *::before, *::after {
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+                box-shadow: none !important;
+                text-shadow: none !important;
+            }
+
+            body {
+                background: white !important;
+                color: black !important;
+                display: block !important;
+                min-height: auto !important;
+                padding: 0 !important;
+                margin: 0 !important;
+            }
+
+            /* Скрываем ненужные элементы при печати */
+            .diary-navbar,
+            .diary-footer,
+            #contextMenu,
+            .modal,
+            .btn,
+            .alert,
+            .nav-actions {
+                display: none !important;
+            }
+
+            /* Раскрываем блоки на всю ширину и высоту */
+            .page-content, .container, .container-fluid {
+                width: 100% !important;
+                max-width: 100% !important;
+                padding: 0 !important;
+                margin: 0 !important;
+            }
+
+            .card {
+                border: none !important;
+                box-shadow: none !important;
+                background: transparent !important;
+                overflow: visible !important;
+            }
+
+            .card-header {
+                border: none !important;
+                padding: 0 0 10px 0 !important;
+            }
+
+            .table-responsive {
+                overflow: visible !important;
+                display: block !important;
+            }
+
+            /* Настройка таблицы для листа */
+            .table {
+                width: 100% !important;
+                border-collapse: collapse !important;
+                font-size: 12px !important;
+            }
+
+            .table th, .table td {
+                border: 1px solid #ccc !important;
+                padding: 6px 8px !important;
+            }
+
+            /* Кнопки оценок уменьшаем для компактности */
+            .grade-btn {
+                width: 28px !important;
+                height: 28px !important;
+                font-size: 12px !important;
+                border-radius: 6px !important;
+                transform: none !important;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <header class="diary-navbar">
+        <nav class="container nav-inner" aria-label="Главное меню">
+            <a class="diary-brand" href="{{ url_for('index') }}">
+                <span class="diary-logo" aria-hidden="true">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                        <rect x="5" y="3" width="15" height="18" rx="3" stroke="currentColor" stroke-width="1.8"/>
+                        <path d="M9 3V21M12 8H17M12 12H17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                    </svg>
+                </span>
+                Дневничок
+            </a>
+
+            <div class="nav-actions">
+                {% if session.get('teacher_id') %}
+                    {% if session.get('account_role') == 'student' %}
+                        <a class="nav-pill {% if request.endpoint == 'student_portal' %}active{% endif %}" href="{{ url_for('student_portal') }}">Мой дневник</a>
+                        <a class="nav-pill {% if request.endpoint == 'profile' %}active{% endif %}" href="{{ url_for('profile') }}">{{ session.get('teacher_name') or 'Мой профиль' }}</a>
+                    {% else %}
+                        <a class="nav-pill {% if request.endpoint == 'index' %}active{% endif %}" href="{{ url_for('index') }}">Журнал</a>
+                        <a class="nav-pill {% if request.endpoint == 'profile' %}active{% endif %}" href="{{ url_for('profile') }}">{{ session.get('teacher_name') or 'Мой профиль' }}</a>
+                    {% endif %}
+                    <a class="btn btn-outline-danger btn-sm" href="{{ url_for('logout') }}">Выйти</a>
+                {% else %}
+                    <a class="nav-pill" href="{{ url_for('login') }}">Войти</a>
+                    <a class="btn btn-primary btn-sm" href="{{ url_for('register') }}">Регистрация</a>
+                {% endif %}
+                <button class="theme-toggle" type="button" id="themeToggle"
+                        aria-label="Переключить тему" title="Переключить тему">
+                    <span class="theme-toggle-icon" id="themeIcon" aria-hidden="true">🌙</span>
+                    <span id="themeLabel">Тёмная тема</span>
+                </button>
+            </div>
+        </nav>
+    </header>
+
+    <main class="container page-content">
+        {% with messages = get_flashed_messages() %}
+            {% for message in messages %}
+                <div class="alert alert-info" role="status">
+                    {{ message }}
+                </div>
+            {% endfor %}
+        {% endwith %}
+
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer class="diary-footer">
+        Дневничок · Электронный журнал
+    </footer>
+
+    <div id="contextMenu" aria-label="Действия с оценкой">
+        <div class="context-item" id="ctxHeader">ДЕЙСТВИЯ</div>
+        <div class="context-divider"></div>
+        <button type="button" class="context-item" onclick="openActionModal()">✏️ Изменить оценку</button>
+        <button type="button" class="context-item" onclick="openActionModal()">💬 Написать комментарий</button>
+        <div class="context-divider"></div>
+        <button type="button" class="context-item text-danger" onclick="quickClearGrade()">Очистить оценку и комментарий</button>
+    </div>
+
+    <script>
+        (() => {
+            const root = document.documentElement;
+            const toggle = document.getElementById("themeToggle");
+            const icon = document.getElementById("themeIcon");
+            const label = document.getElementById("themeLabel");
+
+            const updateThemeButton = () => {
+                const darkMode = root.dataset.theme === "dark";
+                icon.textContent = darkMode ? "☀️" : "🌙";
+                label.textContent = darkMode ? "Светлая тема" : "Тёмная тема";
+                toggle.setAttribute(
+                    "aria-label",
+                    darkMode ? "Включить светлую тему" : "Включить тёмную тему"
+                );
+                toggle.setAttribute(
+                    "title",
+                    darkMode ? "Включить светлую тему" : "Включить тёмную тему"
+                );
+            };
+
+            updateThemeButton();
+            toggle.addEventListener("click", () => {
+                const nextTheme = root.dataset.theme === "dark" ? "light" : "dark";
+                root.dataset.theme = nextTheme;
+                try {
+                    localStorage.setItem("diary-theme", nextTheme);
+                } catch (error) {
+                    // Тема действует до закрытия страницы, если хранилище недоступно.
+                }
+                updateThemeButton();
+            });
+        })();
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
