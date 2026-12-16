@@ -1,25 +1,30 @@
 # Электронный дневник
 
-## Запуск
+## Windows (PowerShell)
 
-Нужен Python 3.10+.
+Если команда `python` предлагает Microsoft Store, установите Python 3.10+ с [python.org](https://www.python.org/downloads/windows/), отметьте **Add python.exe to PATH** и перезапустите PowerShell. Затем из папки проекта:
 
-```bash
-python -m venv .venv
-# Linux/macOS: source .venv/bin/activate
-# Windows PowerShell: .venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
+```powershell
+py -3 --version
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+$env:ADMIN_PASSWORD = "свой-уникальный-пароль"
+.\.venv\Scripts\python.exe app.py
 ```
 
-При первом запуске приложение создаст администратора и выведет локальные данные входа в консоль. Для собственного пароля задайте `ADMIN_PASSWORD` (рекомендуется не короче 16 символов), затем запустите проект из корня:
+Если `py` тоже не найден, Python или Python Launcher не установлен — установите их с python.org.
+
+## Linux/macOS
 
 ```bash
-# Linux/macOS
-export ADMIN_PASSWORD='ваш-пароль-для-локального-проекта'
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+export ADMIN_PASSWORD='свой-уникальный-пароль'
 python app.py
 ```
 
-В Windows PowerShell задайте `$env:ADMIN_PASSWORD`, затем выполните `python app.py`. Приложение использует обычную SQLite-базу; по умолчанию Flask создаёт её в `instance/diary.db`.
+Задайте собственный пароль администратора (рекомендуется не короче 16 символов). При первом запуске приложение создаёт обычную SQLite-базу в `instance/diary.db` и показывает начальные данные входа в консоли. Веб-приложение доступно на `http://127.0.0.1:5000`.
 
 ## Тесты
 
@@ -27,4 +32,4 @@ python app.py
 python -m unittest discover -s . -p 'test_*.py' -v
 ```
 
-Тесты задают `DIARY_DATABASE_URL` на временную базу и не открывают файл `diary.db` в корне проекта.
+Тесты используют отдельную временную базу через `DIARY_DATABASE_URL`; корневой `diary.db` не открывается.
