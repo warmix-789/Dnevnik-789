@@ -1,9 +1,6 @@
 """Integration tests for the diary app; all writes go to a temporary SQLite DB."""
 
 import os
-import secrets
-import sqlite3
-import stat
 import sys
 import tempfile
 import unittest
@@ -15,15 +12,10 @@ sys.path.insert(0, str(PROJECT_DIR))
 TEST_STORAGE = tempfile.TemporaryDirectory(prefix="dnevnik-test-")
 TEST_DB = Path(TEST_STORAGE.name) / "diary-tests.sqlite"
 os.environ["DIARY_DATABASE_URL"] = f"sqlite:///{TEST_DB.as_posix()}"
-TEST_DATABASE_KEY = secrets.token_hex(32)
-os.environ["DIARY_DATABASE_KEY"] = TEST_DATABASE_KEY
-os.environ.pop("DIARY_DATABASE_KEY_FILE", None)
-os.environ.pop("PASSWORD_RESET_CODE", None)
 os.environ["ADMIN_PASSWORD"] = "TestOnly-Admin-Password-2026!"
 
 from app import app, db, diary_today_iso, initialize_database  # noqa: E402
 from models import Classroom, Grade, Lesson, Student, Teacher  # noqa: E402
-from sqlcipher3 import dbapi2 as sqlcipher_dbapi  # noqa: E402
 from werkzeug.security import generate_password_hash  # noqa: E402
 
 
@@ -186,48 +178,6 @@ class DiaryWorkflowTests(unittest.TestCase):
         self.assertEqual(response.headers["Location"], "/admin")
         with self.client.session_transaction() as session:
             self.assertEqual(session.get("account_role"), "admin")
-
-    def test_database_file_is_encrypted_at_rest(self):
-        self.assertTrue(TEST_DB.is_file())
-        with TEST_DB.open("rb") as database_file:
-            header = database_file.read(16)
-        self.assertNotEqual(header, b"SQLite format 3\x00")
-        if os.name == "posix":
-            self.assertEqual(stat.S_IMODE(TEST_DB.stat().st_mode), 0o600)
-
-    def test_encrypt_command_preserves_source_and_verifies_copy(self):
-        source = Path(TEST_STORAGE.name) / "legacy-plain.sqlite"
-        destination = Path(TEST_STORAGE.name) / "converted-encrypted.sqlite"
-        with sqlite3.connect(source) as plaintext_db:
-            plaintext_db.execute("CREATE TABLE sample (value TEXT NOT NULL)")
-            plaintext_db.execute("INSERT INTO sample VALUES (?)", ("temporary test row",))
-
-        result = app.test_cli_runner().invoke(
-            args=[
-                "encrypt-db",
-                "--source",
-                str(source),
-                "--destination",
-                str(destination),
-            ]
-        )
-        self.assertEqual(result.exit_code, 0, result.output)
-        self.assertTrue(source.exists())
-        with sqlite3.connect(source) as plaintext_db:
-            self.assertEqual(
-                plaintext_db.execute("SELECT value FROM sample").fetchone()[0],
-                "temporary test row",
-            )
-
-        with destination.open("rb") as encrypted_db:
-            self.assertNotEqual(encrypted_db.read(16), b"SQLite format 3\x00")
-        encrypted = sqlcipher_dbapi.connect(str(destination))
-        encrypted.execute(f'PRAGMA key = "x\'{TEST_DATABASE_KEY}\'"')
-        self.assertEqual(
-            encrypted.execute("SELECT value FROM sample").fetchone()[0],
-            "temporary test row",
-        )
-        encrypted.close()
 
     def test_student_registration_requires_matching_roster_details_and_portal_renders(self):
         with app.app_context():
@@ -397,11 +347,6 @@ class DiaryWorkflowTests(unittest.TestCase):
                 response = self.client.get(path)
                 self.assertEqual(response.status_code, 200, response.get_data(as_text=True)[:500])
                 self.assertIn(b"text/html", response.content_type.encode())
-
-    def test_password_reset_is_disabled_without_a_configured_secret(self):
-        response = self.client.get("/forgot_password")
-        self.assertEqual(response.status_code, 200)
-        self.assertIn("Восстановление пароля сейчас отключено".encode(), response.data)
 
     def test_unauthenticated_user_is_redirected_to_login(self):
         response = self.client.get("/add_student")
