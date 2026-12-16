@@ -1,17 +1,13 @@
 import io
 import os
 import random
-import re
 import secrets
-import stat
 
 from collections import defaultdict
 from datetime import datetime, timedelta
-from zoneinfo import ZoneInfo
-
-import click
 from functools import wraps
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from flask import (
     Flask,
@@ -36,8 +32,7 @@ from openpyxl.styles import (
     Side,
 )
 from openpyxl.utils import get_column_letter
-from sqlalchemy import event, inspect
-from sqlalchemy.engine import make_url
+from sqlalchemy import inspect
 from sqlalchemy.exc import IntegrityError
 from werkzeug.security import (
     check_password_hash,
@@ -101,58 +96,10 @@ app.config["SECRET_KEY"] = (
 )
 
 
-def _load_database_key():
-    """Load a 256-bit SQLCipher key without persisting it in the repository."""
-    inline_key = os.environ.get("DIARY_DATABASE_KEY")
-    key_file_name = os.environ.get("DIARY_DATABASE_KEY_FILE")
-
-    if inline_key and key_file_name:
-        raise RuntimeError(
-            "Set only one of DIARY_DATABASE_KEY or DIARY_DATABASE_KEY_FILE."
-        )
-
-    if key_file_name:
-        key_file = Path(key_file_name)
-        try:
-            key = key_file.read_text(encoding="ascii").strip()
-            if os.name == "posix" and stat.S_IMODE(key_file.stat().st_mode) & 0o077:
-                raise RuntimeError(
-                    "DIARY_DATABASE_KEY_FILE must be readable only by its owner (chmod 600)."
-                )
-        except OSError as error:
-            raise RuntimeError(
-                "DIARY_DATABASE_KEY_FILE cannot be read."
-            ) from error
-    else:
-        key = inline_key
-
-    if not key or re.fullmatch(r"[0-9a-fA-F]{64}", key) is None:
-        raise RuntimeError(
-            "SQLite encryption requires a random 32-byte hex key in "
-            "DIARY_DATABASE_KEY or DIARY_DATABASE_KEY_FILE."
-        )
-
-    return key.lower()
-
-
 app.config["SQLALCHEMY_DATABASE_URI"] = os.environ.get(
     "DIARY_DATABASE_URL",
-    "sqlite:///diary-encrypted.db",
+    "sqlite:///diary.db",
 )
-
-_database_key = None
-if make_url(app.config["SQLALCHEMY_DATABASE_URI"]).get_backend_name() == "sqlite":
-    try:
-        from sqlcipher3 import dbapi2 as sqlcipher_dbapi
-    except ImportError as error:
-        raise RuntimeError(
-            "Encrypted SQLite requires the sqlcipher3 package. Install requirements.txt."
-        ) from error
-
-    _database_key = _load_database_key()
-    app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {
-        "module": sqlcipher_dbapi,
-    }
 
 app.config[
     "SQLALCHEMY_TRACK_MODIFICATIONS"
@@ -176,27 +123,6 @@ app.config[
 )
 
 db.init_app(app)
-
-if _database_key is not None:
-    def _unlock_sqlcipher_database(dbapi_connection, _connection_record):
-        # SQLCipher's 256-bit raw key is supplied as hex, never interpolating
-        # unchecked input into SQL. Probe the schema immediately so a wrong
-        # key or an old plaintext SQLite file fails closed at connect time.
-        dbapi_connection.execute("PRAGMA cipher_compatibility = 4")
-        dbapi_connection.execute(
-            f'PRAGMA key = "x\'{_database_key}\'"'
-        )
-        dbapi_connection.execute("PRAGMA cipher_memory_security = ON")
-        dbapi_connection.execute("PRAGMA secure_delete = ON")
-        dbapi_connection.execute("PRAGMA temp_store = MEMORY")
-        dbapi_connection.execute("SELECT count(*) FROM sqlite_master").fetchone()
-        database_path = db.engine.url.database
-        if os.name == "posix" and database_path and database_path != ":memory:":
-            os.chmod(database_path, 0o600)
-
-    with app.app_context():
-        event.listen(db.engine, "connect", _unlock_sqlcipher_database)
-
 
 # =========================================================
 # КОНСТАНТЫ
@@ -343,11 +269,10 @@ NUMERIC_GRADES = {
 
 LOW_AVERAGE_THRESHOLD = 3.0
 
-PASSWORD_RESET_CODE = os.environ.get("PASSWORD_RESET_CODE", "")
-if PASSWORD_RESET_CODE and len(PASSWORD_RESET_CODE) < 32:
-    raise RuntimeError(
-        "PASSWORD_RESET_CODE must contain at least 32 characters or be unset."
-    )
+PASSWORD_RESET_CODE = os.environ.get(
+    "PASSWORD_RESET_CODE",
+    "DIARY-2026",
+)
 
 
 MALE_FIRST_NAMES = [
@@ -1156,12 +1081,12 @@ def initialize_database():
     )
 
     if admin is None:
-        admin_password = os.environ.get("ADMIN_PASSWORD", "")
-        if len(admin_password) < 16:
-            raise RuntimeError(
-                "Set ADMIN_PASSWORD to a unique password with at least 16 characters "
-                "before creating the initial administrator."
+        admin_password = (
+            os.environ.get(
+                "ADMIN_PASSWORD",
+                "Admin123!",
             )
+        )
 
         admin = Teacher(
             username="admin",
@@ -1189,7 +1114,25 @@ def initialize_database():
             admin
         )
 
-        print("Created the initial admin account; password is not written to logs.")
+        print(
+            "=================================="
+        )
+
+        print(
+            "Создан администратор"
+        )
+
+        print(
+            "Логин: admin"
+        )
+
+        print(
+            f"Пароль: {admin_password}"
+        )
+
+        print(
+            "=================================="
+        )
 
     db.session.commit()
 
@@ -1547,10 +1490,6 @@ def forgot_password():
     if request.method == "POST":
         check_edit_token()
 
-        if not PASSWORD_RESET_CODE:
-            flash("Восстановление отключено; обратитесь к администратору.")
-            return redirect(url_for("login"))
-
         username = (
             request.form.get(
                 "username",
@@ -1665,7 +1604,6 @@ def forgot_password():
         edit_token=(
             get_edit_token()
         ),
-        reset_enabled=bool(PASSWORD_RESET_CODE),
     )
 
 
@@ -4527,77 +4465,6 @@ def admin_delete_class(
 # =========================================================
 # CLI
 # =========================================================
-
-@app.cli.command("encrypt-db")
-@click.option(
-    "--source",
-    required=True,
-    type=click.Path(exists=True, dir_okay=False, path_type=Path),
-    help="Existing plaintext SQLite file. It is opened read-only and never changed.",
-)
-@click.option(
-    "--destination",
-    required=True,
-    type=click.Path(dir_okay=False, path_type=Path),
-    help="New encrypted SQLite file. It must not already exist.",
-)
-def encrypt_db_command(source, destination):
-    """Copy a plaintext SQLite database into a new SQLCipher file."""
-    if _database_key is None:
-        raise click.ClickException("This command requires SQLite and a configured SQLCipher key.")
-
-    source = source.resolve(strict=True)
-    destination = destination.expanduser().resolve()
-    if source == destination:
-        raise click.ClickException("Source and destination must be different files.")
-    if destination.exists():
-        raise click.ClickException("Destination exists; choose a new path to avoid overwriting data.")
-
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        descriptor = os.open(
-            destination,
-            os.O_WRONLY | os.O_CREAT | os.O_EXCL,
-            0o600,
-        )
-        os.close(descriptor)
-    except FileExistsError as error:
-        raise click.ClickException("Destination already exists; nothing was changed.") from error
-
-    connection = None
-    try:
-        source_uri = f"{source.as_uri()}?mode=ro"
-        connection = sqlcipher_dbapi.connect(source_uri, uri=True)
-        # Force a read before exporting; SQLCipher's default unkeyed mode accepts
-        # plain SQLite only, so an encrypted or corrupt source fails safely.
-        connection.execute("SELECT count(*) FROM sqlite_master").fetchone()
-        connection.execute(
-            f'ATTACH DATABASE ? AS encrypted KEY "x\'{_database_key}\'"',
-            (str(destination),),
-        )
-        connection.execute("SELECT sqlcipher_export('encrypted')").fetchone()
-        connection.execute("DETACH DATABASE encrypted")
-        connection.close()
-        connection = None
-
-        verification = sqlcipher_dbapi.connect(str(destination))
-        verification.execute(
-            f'PRAGMA key = "x\'{_database_key}\'"'
-        )
-        verification.execute("PRAGMA cipher_memory_security = ON")
-        verification.execute("SELECT count(*) FROM sqlite_master").fetchone()
-        verification.close()
-    except Exception as error:
-        if connection is not None:
-            connection.close()
-        destination.unlink(missing_ok=True)
-        raise click.ClickException(
-            "Could not encrypt/verify source; the original was left unchanged and the partial output was removed."
-        ) from error
-
-    click.echo(f"Encrypted copy created: {destination}")
-    click.echo("Keep the key separately; without it the encrypted database cannot be recovered.")
-
 
 @app.cli.command(
     "init-db"
