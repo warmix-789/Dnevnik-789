@@ -671,6 +671,72 @@
             text-transform: uppercase;
         }
 
+        .today-plan {
+            border-color: rgba(0, 113, 227, 0.16) !important;
+        }
+
+        .today-plan .card-header {
+            background: var(--blue-soft) !important;
+            border-bottom-color: rgba(0, 113, 227, 0.12) !important;
+        }
+
+        .today-stack {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr);
+            gap: 10px;
+        }
+
+        .today-lesson-card {
+            display: grid;
+            grid-template-columns: 42px minmax(0, 1fr);
+            align-items: start;
+            gap: 12px;
+            padding: 14px;
+            border: 1px solid var(--line);
+            border-left: 3px solid var(--blue);
+            border-radius: 15px;
+            background: var(--surface);
+        }
+
+        .today-lesson-number {
+            display: inline-flex;
+            width: 38px;
+            height: 38px;
+            align-items: center;
+            justify-content: center;
+            border-radius: 12px;
+            background: var(--blue-soft);
+            color: var(--blue);
+            font-size: 14px;
+            font-weight: 750;
+        }
+
+        .today-lesson-subject {
+            color: var(--text-secondary);
+            font-size: 12px;
+            font-weight: 650;
+        }
+
+        .today-lesson-topic {
+            margin: 2px 0 6px;
+            color: var(--text-main);
+            font-size: 15px;
+            font-weight: 700;
+            overflow-wrap: anywhere;
+        }
+
+        .schedule-today-row > td {
+            background: var(--blue-soft) !important;
+        }
+
+        .today-empty {
+            padding: 20px;
+            border: 1px dashed var(--line);
+            border-radius: 15px;
+            color: var(--text-secondary);
+            text-align: center;
+        }
+
         .schedule-mobile-actions {
             display: flex;
             flex-wrap: wrap;
@@ -851,6 +917,10 @@
             background-color: var(--surface-muted) !important;
             color: var(--text-main);
             border-color: var(--line) !important;
+        }
+
+        html[data-theme="dark"] .today-plan .card-header {
+            background: var(--blue-soft) !important;
         }
 
         html[data-theme="dark"] .table {
