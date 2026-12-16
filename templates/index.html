@@ -2,6 +2,34 @@
 
 {% block content %}
 
+<section class="card today-plan mb-4 overflow-hidden" aria-labelledby="subjectTodayScheduleTitle">
+  <div class="card-header d-flex align-items-center justify-content-between flex-wrap gap-2">
+    <div>
+      <h2 id="subjectTodayScheduleTitle" class="h5 fw-bold mb-1">Сегодня · расписание</h2>
+      <div class="text-muted small">{{ classroom.name }} · {{ teacher.subject }} · {{ today_label }}</div>
+    </div>
+    <span class="badge rounded-pill text-bg-primary">{{ today_lessons|length }} уроков</span>
+  </div>
+  <div class="p-3 p-md-4">
+    {% if today_lessons %}
+      <div class="today-stack">
+        {% for lesson in today_lessons %}
+          <article class="today-lesson-card">
+            <span class="today-lesson-number">{{ lesson.lesson_number }}</span>
+            <div>
+              <div class="today-lesson-subject">{{ lesson.subject }}</div>
+              <h3 class="today-lesson-topic">{{ lesson.topic }}</h3>
+              <div class="text-muted small">ДЗ: {{ lesson.homework or "Не задано" }}</div>
+            </div>
+          </article>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="today-empty">На сегодня уроков по предмету нет.</div>
+    {% endif %}
+  </div>
+</section>
+
 <div class="card p-3 mb-4 no-print">
 
   <form

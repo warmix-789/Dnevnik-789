@@ -1,8 +1,12 @@
-# Runtime databases and application secrets
+# Runtime databases, WAL files, and application secrets
 *.db
+*.db-*
 *.sqlite
 *.sqlite3
+*.sqlite-*
 secret_key.txt
+.env
+.env.*
 instance/
 
 # Python bytecode and test/tool caches
