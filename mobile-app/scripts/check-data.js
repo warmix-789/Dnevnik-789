@@ -16,6 +16,10 @@ const cardSource = fs.readFileSync(
   path.join(__dirname, '..', 'src', 'components', 'LessonCard.js'),
   'utf8',
 );
+const authSource = fs.readFileSync(
+  path.join(__dirname, '..', 'src', 'screens', 'AuthScreens.js'),
+  'utf8',
+);
 
 assert.ok(Array.isArray(lessons), 'lessons.json must contain an array');
 assert.ok(lessons.length >= 12, 'provide at least 12 lesson records');
@@ -51,6 +55,14 @@ assert.match(appSource, /setCategory/);
 assert.match(appSource, /setStatus/);
 assert.match(appSource, /setSortMode/);
 assert.match(appSource, /Сбросить/);
+assert.match(appSource, /AuthScreens/);
+assert.match(appSource, /screen, setScreen/);
+assert.match(authSource, /function LoginScreen/);
+assert.match(authSource, /function RegisterScreen/);
+assert.match(authSource, /function ForgotScreen/);
+assert.match(authSource, /Учитель-предметник/);
+assert.match(authSource, /Классный руководитель/);
+assert.match(authSource, /Демонстрационный интерфейс/);
 assert.match(cardSource, /function LessonCard\(\{ lesson \}\)/);
 for (const field of ['date', 'lesson_number', 'subject', 'topic', 'homework', 'homework_done']) {
   assert.ok(cardSource.includes(`lesson.${field}`), `card should display/use ${field}`);
