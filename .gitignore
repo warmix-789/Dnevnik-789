@@ -9,6 +9,12 @@ secret_key.txt
 .env.*
 instance/
 
+# JavaScript dependencies and Expo build artifacts
+node_modules/
+.expo/
+dist/
+web-build/
+
 # Python bytecode and test/tool caches
 .venv/
 venv/

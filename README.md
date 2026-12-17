@@ -33,3 +33,7 @@ python -m unittest discover -s . -p 'test_*.py' -v
 ```
 
 Тесты используют отдельную временную базу через `DIARY_DATABASE_URL`; корневой `diary.db` не открывается.
+
+## Мобильный макет (React Native)
+
+Учебная версия расписания находится в `mobile-app/`. Запуск через Expo Go и проверка данных описаны в [`mobile-app/README.md`](mobile-app/README.md).
