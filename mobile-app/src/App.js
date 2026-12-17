@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { StatusBar as ExpoStatusBar } from 'expo-status-bar';
 import LessonCard from './components/LessonCard';
+import AuthScreens from './screens/AuthScreens';
 import lessonData from '../data/lessons.json';
 import listUtils from './list-utils';
 
@@ -68,6 +69,7 @@ function SummaryHeader({
   sortMode,
   onSortChange,
   onReset,
+  onSignOut,
 }) {
   const categoryOptions = categories.map((value) => ({ value, label: value }));
 
@@ -78,8 +80,11 @@ function SummaryHeader({
           <Text style={styles.kicker}>ЭЛЕКТРОННЫЙ ДНЕВНИК</Text>
           <Text style={styles.greeting}>Мой журнал</Text>
         </View>
-        <View style={styles.avatar}>
-          <Text style={styles.avatarText}>9А</Text>
+        <View style={styles.profileActions}>
+          <View style={styles.avatar}><Text style={styles.avatarText}>9А</Text></View>
+          <Pressable accessibilityRole="button" onPress={onSignOut} style={styles.signOutButton}>
+            <Text style={styles.signOutText}>Выйти</Text>
+          </Pressable>
         </View>
       </View>
 
@@ -111,7 +116,7 @@ function SummaryHeader({
           value={query}
           onChangeText={onQueryChange}
           placeholder="Найти тему урока"
-          placeholderTextColor="#9299aa"
+          placeholderTextColor="#8b8b92"
           returnKeyType="search"
           autoCorrect={false}
           style={styles.searchInput}
@@ -185,6 +190,8 @@ function EmptyState({ emptyList }) {
 }
 
 export default function App() {
+  const [screen, setScreen] = useState('login');
+  const [authNotice, setAuthNotice] = useState('');
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState(CATEGORY_ALL);
   const [status, setStatus] = useState('all');
@@ -203,9 +210,41 @@ export default function App() {
     setSortMode('original');
   }
 
+  function enterDemoDiary() {
+    setAuthNotice('');
+    setScreen('diary');
+  }
+
+  function leaveDemoDiary() {
+    setScreen('login');
+    setAuthNotice('Демонстрационный режим завершён. Настоящий аккаунт здесь не подключён.');
+  }
+
+  function completeVisualAction(message) {
+    setScreen('login');
+    setAuthNotice(message);
+  }
+
+  if (screen !== 'diary') {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <StatusBar barStyle="dark-content" backgroundColor="#f5f5f7" />
+        <ExpoStatusBar style="dark" />
+        <AuthScreens
+          screen={screen}
+          onNavigate={(nextScreen) => { setAuthNotice(''); setScreen(nextScreen); }}
+          onDemoLogin={enterDemoDiary}
+          notice={authNotice}
+          onRegisterPreview={() => completeVisualAction('Демо-макет: аккаунт не создан, данные формы не отправлялись. Для просмотра дневника нажмите «Войти».')}
+          onResetPreview={() => completeVisualAction('Демо-макет: пароль не изменён. Код восстановления выдаётся администратором настоящего дневника.')}
+        />
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="dark-content" backgroundColor="#f4f6fb" />
+      <StatusBar barStyle="dark-content" backgroundColor="#f5f5f7" />
       <ExpoStatusBar style="dark" />
       <FlatList
         data={visibleLessons}
@@ -225,6 +264,7 @@ export default function App() {
             sortMode={sortMode}
             onSortChange={setSortMode}
             onReset={resetControls}
+            onSignOut={leaveDemoDiary}
           />
         )}
         ListEmptyComponent={<EmptyState emptyList={LESSONS.length === 0} />}
@@ -239,7 +279,7 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: '#f4f6fb', paddingTop: StatusBar.currentHeight || 0 },
+  safeArea: { flex: 1, backgroundColor: '#f5f5f7', paddingTop: StatusBar.currentHeight || 0 },
   listContent: { paddingHorizontal: 18, paddingBottom: 28, flexGrow: 1 },
   topLine: {
     flexDirection: 'row',
@@ -248,23 +288,26 @@ const styles = StyleSheet.create({
     paddingTop: 14,
     paddingBottom: 18,
   },
-  kicker: { color: '#8b91a4', fontSize: 9, fontWeight: '800', letterSpacing: 1.35 },
-  greeting: { color: '#202844', fontSize: 26, fontWeight: '800', marginTop: 4, letterSpacing: -0.7 },
+  kicker: { color: '#6e6e73', fontSize: 9, fontWeight: '800', letterSpacing: 1.35 },
+  greeting: { color: '#1d1d1f', fontSize: 26, fontWeight: '800', marginTop: 4, letterSpacing: -0.7 },
   avatar: {
     width: 43,
     height: 43,
     borderRadius: 16,
-    backgroundColor: '#e9eaff',
+    backgroundColor: '#eaf3ff',
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: '#dfe1ff',
+    borderColor: '#d6e9ff',
   },
-  avatarText: { color: '#5153c9', fontSize: 13, fontWeight: '800' },
+  avatarText: { color: '#0062c4', fontSize: 13, fontWeight: '800' },
+  profileActions: { alignItems: 'center', gap: 5 },
+  signOutButton: { paddingHorizontal: 7, paddingVertical: 3 },
+  signOutText: { color: '#0071e3', fontSize: 10, fontWeight: '600' },
   hero: {
     overflow: 'hidden',
     position: 'relative',
-    backgroundColor: '#5355c9',
+    backgroundColor: '#0071e3',
     borderRadius: 24,
     padding: 20,
     marginBottom: 23,
@@ -278,9 +321,9 @@ const styles = StyleSheet.create({
     borderRadius: 90,
     backgroundColor: 'rgba(255,255,255,0.08)',
   },
-  heroEyebrow: { color: '#d6d7ff', fontSize: 9, fontWeight: '800', letterSpacing: 1.3 },
+  heroEyebrow: { color: '#d2e6ff', fontSize: 9, fontWeight: '800', letterSpacing: 1.3 },
   heroTitle: { color: '#ffffff', fontSize: 22, fontWeight: '800', marginTop: 8 },
-  heroDate: { color: '#dcddff', fontSize: 13, marginTop: 4, textTransform: 'capitalize' },
+  heroDate: { color: '#d5e8ff', fontSize: 13, marginTop: 4, textTransform: 'capitalize' },
   heroFooter: {
     marginTop: 19,
     paddingTop: 14,
@@ -291,52 +334,52 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   countValue: { color: '#ffffff', fontSize: 27, lineHeight: 30, fontWeight: '800' },
-  countLabel: { color: '#d6d7ff', fontSize: 11, marginTop: 2 },
+  countLabel: { color: '#d2e6ff', fontSize: 11, marginTop: 2 },
   heroIcon: { color: 'rgba(255,255,255,0.75)', fontSize: 28, paddingRight: 4 },
   sectionHeading: { marginBottom: 13 },
   sectionHeadingCopy: { flex: 1 },
-  sectionTitle: { color: '#202844', fontSize: 18, fontWeight: '800' },
-  sectionSubtitle: { color: '#8991a5', fontSize: 11, marginTop: 4 },
+  sectionTitle: { color: '#1d1d1f', fontSize: 18, fontWeight: '800' },
+  sectionSubtitle: { color: '#6e6e73', fontSize: 11, marginTop: 4 },
   searchBox: {
     minHeight: 46,
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#ffffff',
     borderWidth: 1,
-    borderColor: '#e3e6ef',
+    borderColor: '#e8e8ed',
     borderRadius: 15,
     paddingHorizontal: 13,
     marginBottom: 13,
   },
   searchIcon: { color: '#777f95', fontSize: 22, marginRight: 8, lineHeight: 26 },
-  searchInput: { flex: 1, minWidth: 0, paddingVertical: 10, color: '#202844', fontSize: 14 },
-  clearSearch: { color: '#858da1', fontSize: 23, paddingLeft: 8, lineHeight: 26 },
+  searchInput: { flex: 1, minWidth: 0, paddingVertical: 10, color: '#1d1d1f', fontSize: 14 },
+  clearSearch: { color: '#6e6e73', fontSize: 23, paddingLeft: 8, lineHeight: 26 },
   controlLabel: { color: '#798198', fontSize: 10, fontWeight: '800', marginBottom: 7, marginTop: 3 },
   chipsRow: { gap: 7, paddingBottom: 11, paddingRight: 6 },
   filterChip: {
     borderWidth: 1,
-    borderColor: '#e3e6ef',
+    borderColor: '#e8e8ed',
     backgroundColor: '#ffffff',
     borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
-  filterChipSelected: { backgroundColor: '#5355c9', borderColor: '#5355c9' },
-  filterText: { color: '#687188', fontSize: 10, fontWeight: '700' },
+  filterChipSelected: { backgroundColor: '#0071e3', borderColor: '#0071e3' },
+  filterText: { color: '#6e6e73', fontSize: 10, fontWeight: '700' },
   filterTextSelected: { color: '#ffffff' },
   resultsRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     borderTopWidth: 1,
-    borderTopColor: '#e6e9f1',
+    borderTopColor: '#e8e8ed',
     paddingTop: 11,
     paddingBottom: 12,
     marginBottom: 2,
   },
   resultsCount: { color: '#343d57', fontSize: 12, fontWeight: '800' },
-  resetButton: { paddingVertical: 5, paddingHorizontal: 8, borderRadius: 9, backgroundColor: '#e9eaff' },
-  resetText: { color: '#5355c9', fontSize: 11, fontWeight: '800' },
+  resetButton: { paddingVertical: 5, paddingHorizontal: 8, borderRadius: 9, backgroundColor: '#eaf3ff' },
+  resetText: { color: '#0071e3', fontSize: 11, fontWeight: '800' },
   emptyState: {
     flex: 1,
     alignItems: 'center',
@@ -348,12 +391,12 @@ const styles = StyleSheet.create({
     width: 54,
     height: 54,
     borderRadius: 19,
-    backgroundColor: '#e9eaff',
+    backgroundColor: '#eaf3ff',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 14,
   },
-  emptyIconText: { color: '#5355c9', fontSize: 24, fontWeight: '800' },
-  emptyTitle: { color: '#202844', fontSize: 17, fontWeight: '800', textAlign: 'center' },
+  emptyIconText: { color: '#0071e3', fontSize: 24, fontWeight: '800' },
+  emptyTitle: { color: '#1d1d1f', fontSize: 17, fontWeight: '800', textAlign: 'center' },
   emptyDescription: { color: '#81899d', fontSize: 12, lineHeight: 19, textAlign: 'center', marginTop: 7 },
 });
