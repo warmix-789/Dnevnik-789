@@ -32,7 +32,7 @@
                 href="{{ url_for('register') }}"
                 class="btn btn-primary"
             >
-                + Преподаватель
+                + Пользователь
             </a>
 
             <a
@@ -173,17 +173,11 @@
             </div>
 
             <div class="text-muted small">
-                Преподаватели и администраторы
+                Учителя, ученики и администраторы
             </div>
 
         </div>
 
-        <a
-            href="{{ url_for('register') }}"
-            class="btn btn-primary btn-sm"
-        >
-            + Добавить
-        </a>
 
     </div>
 
@@ -293,7 +287,13 @@
                                     Классный руководитель
                                 </span>
 
-                            {% else %}
+                            {% elif item.role == "student" %}
+
+                                <span class="badge bg-info text-dark">
+                                    Ученик
+                                </span>
+
+                            {% elif item.role == "subject" %}
 
                                 <span
                                     class="
@@ -301,7 +301,13 @@
                                         bg-primary
                                     "
                                 >
-                                    Предметник
+                                    Учитель-предметник
+                                </span>
+
+                            {% else %}
+
+                                <span class="badge bg-secondary">
+                                    Неизвестная роль
                                 </span>
 
                             {% endif %}
@@ -467,12 +473,6 @@
 
         </div>
 
-        <a
-            href="{{ url_for('admin_add_class') }}"
-            class="btn btn-success btn-sm"
-        >
-            + Добавить класс
-        </a>
 
     </div>
 

@@ -4063,8 +4063,13 @@ def admin_edit_teacher(
             "admin",
             "subject",
             "homeroom",
+            "student",
         }:
             abort(400)
+
+        if (teacher.role == "student") != (role == "student"):
+            flash("Роль ученического аккаунта нельзя изменить из этой формы.")
+            return redirect(request.url)
 
         existing = (
             Teacher.query
@@ -4087,9 +4092,17 @@ def admin_edit_teacher(
                 request.url
             )
 
-        class_id = None
+        class_id = teacher.class_id if role == "student" else None
 
-        if role == "subject":
+        if role == "student":
+            student = db.session.get(Student, teacher.student_id)
+            if student is None:
+                flash("Связанная карточка ученика не найдена.")
+                return redirect(request.url)
+            student.full_name = full_name
+            subject = ""
+
+        elif role == "subject":
             if (
                 subject
                 not in SUBJECT_TOPICS

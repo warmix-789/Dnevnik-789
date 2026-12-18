@@ -348,6 +348,82 @@ class DiaryWorkflowTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 200, response.get_data(as_text=True)[:500])
                 self.assertIn(b"text/html", response.content_type.encode())
 
+    def test_admin_labels_student_accounts_and_removes_duplicate_add_actions(self):
+        with app.app_context():
+            student = Student.query.filter_by(class_id=self.class_id).first()
+            student_id = student.id
+            student_account = Teacher(
+                username="student_account_admin_test",
+                password=generate_password_hash("Student-Account-Test-2026!"),
+                full_name=student.full_name,
+                subject="",
+                role="student",
+                class_id=self.class_id,
+                student_id=student_id,
+            )
+            db.session.add(student_account)
+            db.session.commit()
+            account_id = student_account.id
+
+        admin_login = self.client.post(
+            "/login",
+            data={
+                "username": "admin",
+                "password": "TestOnly-Admin-Password-2026!",
+            },
+        )
+        self.assertEqual(admin_login.status_code, 302)
+
+        response = self.client.get("/admin")
+        self.assertEqual(response.status_code, 200)
+        html = response.get_data(as_text=True)
+        student_row = next(
+            row for row in html.split("<tr>")
+            if "student_account_admin_test" in row
+        )
+        self.assertIn("Ученик", student_row)
+        self.assertNotIn("Учитель-предметник", student_row)
+        self.assertIn("9-А", student_row)
+        self.assertEqual(html.count("+ Пользователь"), 1)
+        self.assertEqual(html.count("+ Класс"), 1)
+        self.assertNotIn("+ Добавить класс", html)
+
+        edit_path = f"/admin/teacher/{account_id}/edit"
+        edit_page = self.client.get(edit_path)
+        self.assertEqual(edit_page.status_code, 200)
+        self.assertIn("Ученик привязан к существующей карточке".encode(), edit_page.data)
+        token = self._token(edit_path)
+        saved = self.client.post(
+            edit_path,
+            data={
+                "csrf_token": token,
+                "full_name": "Обновлённый тестовый ученик",
+                "username": "student_account_admin_test",
+                "role": "student",
+            },
+        )
+        self.assertEqual(saved.status_code, 302)
+        with app.app_context():
+            updated_account = db.session.get(Teacher, account_id)
+            updated_student = db.session.get(Student, student_id)
+            self.assertEqual(updated_account.role, "student")
+            self.assertEqual(updated_account.class_id, self.class_id)
+            self.assertEqual(updated_student.full_name, "Обновлённый тестовый ученик")
+
+        blocked_role_change = self.client.post(
+            edit_path,
+            data={
+                "csrf_token": token,
+                "full_name": "Обновлённый тестовый ученик",
+                "username": "student_account_admin_test",
+                "role": "subject",
+                "subject": "Математика",
+            },
+        )
+        self.assertEqual(blocked_role_change.status_code, 302)
+        with app.app_context():
+            self.assertEqual(db.session.get(Teacher, account_id).role, "student")
+
     def test_unauthenticated_user_is_redirected_to_login(self):
         response = self.client.get("/add_student")
         self.assertEqual(response.status_code, 302)
