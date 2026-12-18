@@ -18,6 +18,48 @@ function getCategories(lessons) {
   return [CATEGORY_ALL, ...new Set(lessons.map((lesson) => lesson.subject))];
 }
 
+function isValidIsoDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+function createLessonRecord(existingLessons, input) {
+  const date = String(input.date || '').trim();
+  const subject = String(input.subject || '').trim();
+  const topic = String(input.topic || '').trim();
+  const homework = String(input.homework || '').trim();
+  const lessonNumber = Number(input.lesson_number);
+
+  if (!isValidIsoDate(date)) throw new Error('Укажите корректную дату в формате ГГГГ-ММ-ДД.');
+  if (!Number.isInteger(lessonNumber) || lessonNumber < 1 || lessonNumber > 20) {
+    throw new Error('Номер урока должен быть целым числом от 1 до 20.');
+  }
+  if (!subject) throw new Error('Выберите предмет.');
+  if (!topic) throw new Error('Укажите тему урока.');
+  if (topic.length > 150) throw new Error('Тема урока не должна превышать 150 символов.');
+  if (homework.length > 1000) throw new Error('Домашнее задание не должно превышать 1000 символов.');
+
+  const largestId = existingLessons.reduce(
+    (largest, lesson) => Math.max(largest, Number(lesson.id) || 0),
+    0,
+  );
+
+  return {
+    id: Math.max(Date.now(), largestId + 1),
+    date,
+    lesson_number: lessonNumber,
+    subject,
+    topic,
+    homework,
+    homework_done: false,
+  };
+}
+
+function removeLessonById(lessons, id) {
+  return lessons.filter((lesson) => lesson.id !== id);
+}
+
 function filterAndSortLessons(
   lessons,
   { query = '', category = CATEGORY_ALL, status = 'all', sortMode = 'original' } = {},
@@ -55,5 +97,7 @@ module.exports = {
   STATUS_OPTIONS,
   SORT_OPTIONS,
   getCategories,
+  createLessonRecord,
+  removeLessonById,
   filterAndSortLessons,
 };

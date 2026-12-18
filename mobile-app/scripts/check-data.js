@@ -6,6 +6,8 @@ const {
   STATUS_OPTIONS,
   SORT_OPTIONS,
   getCategories,
+  createLessonRecord,
+  removeLessonById,
   filterAndSortLessons,
 } = require('../src/list-utils');
 
@@ -45,9 +47,15 @@ for (const [index, lesson] of lessons.entries()) {
 assert.ok(new Set(lessons.map((item) => item.subject)).size >= 3, 'include at least three categories');
 assert.deepEqual(new Set(lessons.map((item) => item.homework_done)), new Set([true, false]));
 assert.match(appSource, /<FlatList/);
-assert.match(appSource, /ListEmptyComponent=\{<EmptyState emptyList=\{LESSONS\.length === 0\} \/>\}/);
+assert.match(appSource, /ListEmptyComponent=\{<EmptyState emptyList=\{lessons\.length === 0\} \/>\}/);
+assert.match(appSource, /AsyncStorage\.getItem\(STORAGE_KEY\)/, 'lessons should load from device storage');
+assert.match(appSource, /AsyncStorage\.setItem\(STORAGE_KEY, JSON\.stringify\(lessons\)\)/, 'lesson changes should persist locally');
+assert.match(appSource, /<LessonFormModal/);
+assert.match(appSource, /onAddLesson=\{\(\) => setFormVisible\(true\)\}/);
+assert.match(appSource, /removeLessonById/);
+assert.match(appSource, /createLessonRecord/);
 assert.match(appSource, /found=\{visibleLessons\.length\}/);
-assert.match(appSource, /total=\{LESSONS\.length\}/);
+assert.match(appSource, /total=\{lessons\.length\}/);
 assert.match(appSource, /EXPO_PUBLIC_EMPTY_STATE_PREVIEW/, 'empty preview must be reversible without editing the JSON');
 assert.match(appSource, /TextInput/);
 assert.match(appSource, /setQuery/);
@@ -63,7 +71,9 @@ assert.match(authSource, /function ForgotScreen/);
 assert.match(authSource, /Учитель-предметник/);
 assert.match(authSource, /Классный руководитель/);
 assert.match(authSource, /Демонстрационный интерфейс/);
-assert.match(cardSource, /function LessonCard\(\{ lesson \}\)/);
+assert.match(cardSource, /function LessonCard\(\{ lesson, onDelete \}\)/);
+assert.match(cardSource, /accessibilityLabel=\{`Удалить урок:/);
+assert.match(cardSource, /onPress=\{onDelete\}/);
 for (const field of ['date', 'lesson_number', 'subject', 'topic', 'homework', 'homework_done']) {
   assert.ok(cardSource.includes(`lesson.${field}`), `card should display/use ${field}`);
 }
@@ -105,4 +115,24 @@ assert.deepEqual(filterAndSortLessons(lessons, {}).map((item) => item.id), origi
 assert.deepEqual(lessons.map((item) => item.id), originalIds, 'sorting must not mutate source JSON order');
 assert.deepEqual(filterAndSortLessons([], {}), []);
 
-console.log(`OK: ${lessons.length} entries, ${categories.length - 1} unique categories, both status values; case/space-insensitive search, AND filters, all sort modes, reset order and empty cases.`);
+const createdLesson = createLessonRecord(lessons, {
+  date: '2026-12-14',
+  lesson_number: 4,
+  subject: 'Математика',
+  topic: 'Тестовая тема',
+  homework: '',
+});
+assert.equal(createdLesson.date, '2026-12-14');
+assert.equal(createdLesson.homework_done, false);
+assert.ok(createdLesson.id > Math.max(...originalIds));
+assert.throws(() => createLessonRecord(lessons, {
+  date: '2026-02-30', lesson_number: 2, subject: 'История', topic: 'Ошибка', homework: '',
+}), /корректную дату/);
+assert.throws(() => createLessonRecord(lessons, {
+  date: '2026-12-14', lesson_number: 2, subject: 'История', topic: ' ', homework: '',
+}), /тему урока/);
+const withoutCreated = removeLessonById([createdLesson, ...lessons], createdLesson.id);
+assert.equal(withoutCreated.length, lessons.length);
+assert.deepEqual(lessons.map((item) => item.id), originalIds, 'create/delete must not mutate the initial JSON array');
+
+console.log(`OK: ${lessons.length} entries, ${categories.length - 1} unique categories; filters, sorting, create/delete validation, persistence wiring and empty states.`);

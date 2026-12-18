@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, Pressable } from 'react-native';
 
 const SUBJECT_COLORS = {
   Математика: { background: '#eaf3ff', foreground: '#0062c4' },
@@ -16,7 +16,7 @@ function formatDate(isoDate) {
   return `${day}.${month}.${year}`;
 }
 
-export default function LessonCard({ lesson }) {
+export default function LessonCard({ lesson, onDelete }) {
   const palette = SUBJECT_COLORS[lesson.subject] || {
     background: '#edf0f6',
     foreground: '#536078',
@@ -39,6 +39,15 @@ export default function LessonCard({ lesson }) {
           </View>
           <Text style={styles.topic}>{lesson.topic}</Text>
         </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Удалить урок: ${lesson.topic}`}
+          onPress={onDelete}
+          hitSlop={8}
+          style={styles.deleteButton}
+        >
+          <Text style={styles.deleteText}>Удалить</Text>
+        </Pressable>
       </View>
 
       <View style={styles.homeworkBlock}>
@@ -72,6 +81,8 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   topRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  deleteButton: { paddingVertical: 5, paddingHorizontal: 8, borderRadius: 9, backgroundColor: '#fff0ee', marginLeft: 2 },
+  deleteText: { color: '#b42318', fontSize: 10, fontWeight: '700' },
   lessonNumber: {
     width: 38,
     height: 38,

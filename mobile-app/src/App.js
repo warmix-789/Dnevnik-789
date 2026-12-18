@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   FlatList,
+  Modal,
   Pressable,
   SafeAreaView,
   ScrollView,
@@ -11,14 +12,26 @@ import {
   View,
 } from 'react-native';
 import { StatusBar as ExpoStatusBar } from 'expo-status-bar';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import LessonCard from './components/LessonCard';
+import LessonFormModal from './components/LessonFormModal';
 import AuthScreens from './screens/AuthScreens';
 import lessonData from '../data/lessons.json';
 import listUtils from './list-utils';
 
 const EMPTY_STATE_PREVIEW = process.env.EXPO_PUBLIC_EMPTY_STATE_PREVIEW === '1';
-const LESSONS = EMPTY_STATE_PREVIEW ? [] : lessonData;
-const { CATEGORY_ALL, STATUS_OPTIONS, SORT_OPTIONS, getCategories, filterAndSortLessons } = listUtils;
+const STORAGE_KEY = 'dnevnik.lessons.v1';
+const INITIAL_LESSONS = EMPTY_STATE_PREVIEW ? [] : lessonData;
+const SUBJECTS = [...new Set(lessonData.map((lesson) => lesson.subject))];
+const {
+  CATEGORY_ALL,
+  STATUS_OPTIONS,
+  SORT_OPTIONS,
+  getCategories,
+  createLessonRecord,
+  removeLessonById,
+  filterAndSortLessons,
+} = listUtils;
 
 function formatToday() {
   return new Intl.DateTimeFormat('ru-RU', {
@@ -70,6 +83,7 @@ function SummaryHeader({
   onSortChange,
   onReset,
   onSignOut,
+  onAddLesson,
 }) {
   const categoryOptions = categories.map((value) => ({ value, label: value }));
 
@@ -107,6 +121,14 @@ function SummaryHeader({
           <Text style={styles.sectionTitle}>Уроки и задания</Text>
           <Text style={styles.sectionSubtitle}>Темы, домашняя работа и отметки</Text>
         </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Добавить урок"
+          onPress={onAddLesson}
+          style={styles.addButton}
+        >
+          <Text style={styles.addButtonText}>＋ Урок</Text>
+        </Pressable>
       </View>
 
       <View style={styles.searchBox}>
@@ -192,15 +214,57 @@ function EmptyState({ emptyList }) {
 export default function App() {
   const [screen, setScreen] = useState('login');
   const [authNotice, setAuthNotice] = useState('');
+  const [storageError, setStorageError] = useState('');
+  const [lessons, setLessons] = useState(INITIAL_LESSONS);
+  const [storageReady, setStorageReady] = useState(EMPTY_STATE_PREVIEW);
+  const [pendingDiaryEntry, setPendingDiaryEntry] = useState(false);
+  const [formVisible, setFormVisible] = useState(false);
+  const [deletingLesson, setDeletingLesson] = useState(null);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState(CATEGORY_ALL);
   const [status, setStatus] = useState('all');
   const [sortMode, setSortMode] = useState('original');
 
-  const categories = useMemo(() => getCategories(LESSONS), []);
+  useEffect(() => {
+    if (EMPTY_STATE_PREVIEW) return undefined;
+    let isMounted = true;
+    AsyncStorage.getItem(STORAGE_KEY)
+      .then((storedValue) => {
+        if (!isMounted) return;
+        if (storedValue) {
+          const parsed = JSON.parse(storedValue);
+          if (Array.isArray(parsed)) setLessons(parsed);
+        }
+      })
+      .catch(() => {
+        if (isMounted) setStorageError('Не удалось загрузить сохранённые уроки. Показан исходный список.');
+      })
+      .finally(() => {
+        if (isMounted) setStorageReady(true);
+      });
+    return () => { isMounted = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!storageReady || EMPTY_STATE_PREVIEW) return;
+    AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(lessons)).then(() => {
+      setStorageError('');
+    }).catch(() => {
+      setStorageError('Не удалось сохранить изменения на устройстве. Проверьте свободное место и попробуйте ещё раз.');
+    });
+  }, [lessons, storageReady]);
+
+  useEffect(() => {
+    if (!storageReady || !pendingDiaryEntry) return;
+    setPendingDiaryEntry(false);
+    setAuthNotice('');
+    setScreen('diary');
+  }, [storageReady, pendingDiaryEntry]);
+
+  const categories = useMemo(() => getCategories(lessons), [lessons]);
   const visibleLessons = useMemo(
-    () => filterAndSortLessons(LESSONS, { query, category, status, sortMode }),
-    [query, category, status, sortMode],
+    () => filterAndSortLessons(lessons, { query, category, status, sortMode }),
+    [lessons, query, category, status, sortMode],
   );
 
   function resetControls() {
@@ -210,7 +274,32 @@ export default function App() {
     setSortMode('original');
   }
 
+  function addLesson(input) {
+    const lesson = createLessonRecord(lessons, input);
+    setLessons((currentLessons) => [lesson, ...currentLessons]);
+    setFormVisible(false);
+    setCategory(CATEGORY_ALL);
+    setStatus('all');
+    setQuery('');
+  }
+
+  function confirmDeleteLesson(lesson) {
+    setDeletingLesson(lesson);
+  }
+
+  function deleteSelectedLesson() {
+    if (!deletingLesson) return;
+    setLessons((currentLessons) => removeLessonById(currentLessons, deletingLesson.id));
+    setCategory(CATEGORY_ALL);
+    setDeletingLesson(null);
+  }
+
   function enterDemoDiary() {
+    if (!storageReady) {
+      setAuthNotice('Загружаем локальное расписание…');
+      setPendingDiaryEntry(true);
+      return;
+    }
     setAuthNotice('');
     setScreen('diary');
   }
@@ -246,13 +335,14 @@ export default function App() {
     <SafeAreaView style={styles.safeArea}>
       <StatusBar barStyle="dark-content" backgroundColor="#f5f5f7" />
       <ExpoStatusBar style="dark" />
+      {storageError ? <Text accessibilityLiveRegion="polite" style={styles.storageError}>{storageError}</Text> : null}
       <FlatList
         data={visibleLessons}
         keyExtractor={(item) => String(item.id)}
-        renderItem={({ item }) => <LessonCard lesson={item} />}
+        renderItem={({ item }) => <LessonCard lesson={item} onDelete={() => confirmDeleteLesson(item)} />}
         ListHeaderComponent={(
           <SummaryHeader
-            total={LESSONS.length}
+            total={lessons.length}
             found={visibleLessons.length}
             query={query}
             onQueryChange={setQuery}
@@ -265,21 +355,60 @@ export default function App() {
             onSortChange={setSortMode}
             onReset={resetControls}
             onSignOut={leaveDemoDiary}
+            onAddLesson={() => setFormVisible(true)}
           />
         )}
-        ListEmptyComponent={<EmptyState emptyList={LESSONS.length === 0} />}
+        ListEmptyComponent={<EmptyState emptyList={lessons.length === 0} />}
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
-        initialNumToRender={Math.min(LESSONS.length || 1, 16)}
+        initialNumToRender={Math.min(lessons.length || 1, 16)}
         windowSize={7}
       />
+      <LessonFormModal
+        visible={formVisible}
+        subjects={SUBJECTS}
+        onClose={() => setFormVisible(false)}
+        onSave={addLesson}
+      />
+      <Modal
+        visible={Boolean(deletingLesson)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setDeletingLesson(null)}
+      >
+        <View style={styles.confirmBackdrop}>
+          <View style={styles.confirmDialog}>
+            <Text style={styles.confirmTitle}>Удалить урок?</Text>
+            <Text style={styles.confirmMessage}>
+              «{deletingLesson?.topic}» будет удалён из расписания на этом устройстве.
+            </Text>
+            <View style={styles.confirmActions}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setDeletingLesson(null)}
+                style={styles.confirmCancelButton}
+              >
+                <Text style={styles.confirmCancelText}>Отмена</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                onPress={deleteSelectedLesson}
+                style={styles.confirmDeleteButton}
+              >
+                <Text style={styles.confirmDeleteText}>Удалить</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: '#f5f5f7', paddingTop: StatusBar.currentHeight || 0 },
+  storageError: { marginHorizontal: 18, marginTop: 10, padding: 11, borderRadius: 12, backgroundColor: '#fff0ee', color: '#a32016', fontSize: 12, lineHeight: 17 },
   listContent: { paddingHorizontal: 18, paddingBottom: 28, flexGrow: 1 },
   topLine: {
     flexDirection: 'row',
@@ -336,10 +465,12 @@ const styles = StyleSheet.create({
   countValue: { color: '#ffffff', fontSize: 27, lineHeight: 30, fontWeight: '800' },
   countLabel: { color: '#d2e6ff', fontSize: 11, marginTop: 2 },
   heroIcon: { color: 'rgba(255,255,255,0.75)', fontSize: 28, paddingRight: 4 },
-  sectionHeading: { marginBottom: 13 },
-  sectionHeadingCopy: { flex: 1 },
+  sectionHeading: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 13 },
+  sectionHeadingCopy: { flex: 1, minWidth: 0 },
   sectionTitle: { color: '#1d1d1f', fontSize: 18, fontWeight: '800' },
   sectionSubtitle: { color: '#6e6e73', fontSize: 11, marginTop: 4 },
+  addButton: { minHeight: 38, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 999, backgroundColor: '#0071e3' },
+  addButtonText: { color: '#ffffff', fontSize: 12, fontWeight: '800' },
   searchBox: {
     minHeight: 46,
     flexDirection: 'row',
@@ -380,6 +511,15 @@ const styles = StyleSheet.create({
   resultsCount: { color: '#343d57', fontSize: 12, fontWeight: '800' },
   resetButton: { paddingVertical: 5, paddingHorizontal: 8, borderRadius: 9, backgroundColor: '#eaf3ff' },
   resetText: { color: '#0071e3', fontSize: 11, fontWeight: '800' },
+  confirmBackdrop: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 22, backgroundColor: 'rgba(16,24,39,0.48)' },
+  confirmDialog: { width: '100%', maxWidth: 420, borderRadius: 22, padding: 21, backgroundColor: '#ffffff' },
+  confirmTitle: { color: '#1d1d1f', fontSize: 19, fontWeight: '800' },
+  confirmMessage: { color: '#6e6e73', fontSize: 13, lineHeight: 20, marginTop: 8 },
+  confirmActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 9, marginTop: 21 },
+  confirmCancelButton: { minHeight: 42, justifyContent: 'center', paddingHorizontal: 15, borderRadius: 999, backgroundColor: '#f2f2f7' },
+  confirmCancelText: { color: '#424247', fontSize: 13, fontWeight: '600' },
+  confirmDeleteButton: { minHeight: 42, justifyContent: 'center', paddingHorizontal: 17, borderRadius: 999, backgroundColor: '#b42318' },
+  confirmDeleteText: { color: '#ffffff', fontSize: 13, fontWeight: '700' },
   emptyState: {
     flex: 1,
     alignItems: 'center',
